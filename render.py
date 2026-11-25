@@ -42,9 +42,9 @@ def render(game: Game, frame_no: int) -> bytes:
     g = game.geo
     c = Canvas(g.width, g.height)
 
-    # kantlinjer for indsnævret spillerum (række 0 er score og røres ikke)
+    # kantlinjer for indsnævret spillerum (øverste og nederste række er score og røres ikke)
     for edge in (game.top - 1, game.bottom + 1):
-        if 1 <= edge <= g.height - 1:
+        if 1 <= edge <= g.height - 2:
             for x in range(g.width):
                 c.set(x, edge, EDGE)
 
@@ -54,13 +54,12 @@ def render(game: Game, frame_no: int) -> bytes:
         for col in game.bat_cols:
             draw_digit(c, digit, col, top)
 
-    # score-prikker i række 0 (blinker for vinderen ved game over)
-    sets = game.score_sets()
-    for p in (0, 1):
+    # score-prikker i øverste og nederste række (vinderens prikker blinker ved game over)
+    for x, p in game.score_cells():
         if game.phase == "gameover" and game.winner == p and (frame_no // 6) % 2:
             continue
-        for x in sets[p]:
-            c.set(x, 0, COLORS[p])
+        c.set(x, 0, COLORS[p])
+        c.set(x, g.height - 1, COLORS[p])
 
     # bats
     for p in (0, 1):

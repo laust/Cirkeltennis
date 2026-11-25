@@ -10,5 +10,5 @@ speedup = 1.02   # fartfaktor pr. træf (1.0 = ingen acceleration, 1.04 = 4 % hu
 max_speed = 360  # loft for boldens fart i cm/sek
 
 [field]
-top = 1          # første række i spillerummet (række 0 er score)
-bottom = 143     # sidste række (displayets nederste række)
+top = 1          # første række i spillerummet (øverste række, 0, er score)
+bottom = 142     # sidste række (nederste række, 143, er score)

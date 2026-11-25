@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import game as gm
-from game import Game, Geometry, score_columns, wrap_delta
+from game import Game, Geometry, wrap_delta
 from render import render
 
 DT = 1 / 40
@@ -29,10 +29,42 @@ def test_wrap_delta_short_way():
     assert wrap_delta(595, 5, 600) == -10
 
 
-def test_score_columns_centered_and_wrapping():
-    assert score_columns(3, 0, 60) == [0, 1, 59]
-    assert score_columns(0, 30, 60) == []
-    assert set(score_columns(4, 30, 60)) == {30, 31, 29, 32}
+def cells(g):
+    return {(x, p) for x, p in g.score_cells()}
+
+
+def test_score_cells_grow_right_for_local_and_left_for_opponent():
+    g = make()
+    g.score = [3, 2]
+    c = cells(g)
+    # ved bat 1 (kolonne 0): P1 vokser mod højre, P2 mod venstre (wrapper)
+    assert {(0, 0), (1, 0), (2, 0)} <= c and {(59, 1), (58, 1)} <= c
+    # ved bat 2 (kolonne 30): P2 vokser mod højre, P1 mod venstre
+    assert {(30, 1), (31, 1)} <= c and {(29, 0), (28, 0), (27, 0)} <= c
+    assert len(g.score_cells()) == 2 * (3 + 2)         # begge point vises begge steder
+    assert len({x for x, _ in g.score_cells()}) == len(g.score_cells())   # ingen overlap
+
+
+def test_win_points_and_rows_meet_in_the_middle():
+    g = make()
+    assert g.win_points == 15
+    g.score = [14, 0]
+    g._point_to(0)                                     # 15. point
+    assert g.phase == "gameover" and g.winner == 0
+    c = cells(g)
+    for x in range(0, 30):                             # P1's to rækker dækker 0..14 og 15..29
+        assert (x, 0) in c
+    assert not any(p == 0 and x >= 30 for x, p in c)
+
+
+def test_p2_rows_meet_at_the_other_midpoint():
+    g = make()
+    g.score = [0, 14]
+    g._point_to(1)
+    assert g.phase == "gameover" and g.winner == 1
+    c = cells(g)
+    for x in list(range(30, 45)) + list(range(45, 60)):
+        assert (x, 1) in c
 
 
 def test_hit_reflects_with_same_angle():
@@ -87,16 +119,11 @@ def test_top_and_bottom_bounce():
     assert g.by / g.geo.row_cm >= 1
 
 
-def test_counters_touch_ends_game():
+def test_game_continues_below_win_points():
     g = make()
-    g.score = [29, 29]
-    assert not g.counters_touch() or True
-    g.score = [14, 15]
-    g._point_to(0)             # 15 / 15
-    while g.phase == "play":
-        g._point_to(0)
-    assert g.phase == "gameover" and g.winner == 0
-    assert g.counters_touch()
+    g.score = [13, 14]
+    g._point_to(0)
+    assert g.phase == "play" and g.score == [14, 14]
 
 
 def test_bat_clamped_to_field():
@@ -187,8 +214,8 @@ def test_all_shipped_configs_are_valid():
 
 
 def test_game_rejects_field_outside_display():
-    with pytest.raises(ValueError, match="udenfor displayet"):
-        Game(Geometry(60, 144), Settings(play_bottom=200))
+    with pytest.raises(ValueError, match="udenfor spillerummet"):
+        Game(Geometry(60, 144), Settings(play_bottom=143))
 
 
 def test_bat_clamped_to_narrowed_field():
@@ -244,3 +271,16 @@ def test_ball_speed_settings_validated(tmp_path):
         Settings(ball_speed=300, ball_max_speed=200)
     s = Settings.from_file(write_cfg(tmp_path, "[ball]\nspeedup = 1.05\nmax_speed = 400\n"))
     assert s.ball_speedup == 1.05 and s.ball_max_speed == 400
+
+
+def test_score_shown_in_top_and_bottom_row_and_field_excludes_them():
+    g = make()
+    g.score = [3, 2]
+    frame = render(g, 0)
+    row = lambda y: [tuple(frame[(y * 60 + x) * 3:(y * 60 + x) * 3 + 3]) for x in range(60)]
+    assert row(0) == row(143) and any(row(0))
+    assert g.bottom == 142 and g.field_mid() == 72
+    place(g, 15, 140, vx=1.0, vy=400.0)
+    for _ in range(80):
+        g.update(DT, (0, 0))
+        assert g.by + g.s.ball_rows / 2 * g.geo.row_cm <= 143 * g.geo.row_cm + 1e-9

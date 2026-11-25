@@ -32,7 +32,7 @@ class Settings:
     ball_speedup: float = 1.02  # fartfaktor pr. træf (1.0 = ingen acceleration)
     ball_max_speed: float = 360.0   # loft for boldens fart i cm/sek
     play_top: int = 1           # første række i spillerummet (række 0 er score)
-    play_bottom: int | None = None   # sidste række; None = nederste række på displayet
+    play_bottom: int | None = None   # sidste række; None = næstnederste række (nederste er score)
 
     def __post_init__(self):
         for name in ("bat_rows", "ball_rows", "play_top"):
@@ -119,16 +119,6 @@ def wrap_delta(a: float, b: float, circ: float) -> float:
     return (a - b + circ / 2) % circ - circ / 2
 
 
-def score_columns(n: int, center: int, width: int) -> list[int]:
-    """Kolonner for n score-prikker centreret om `center` (wrapper): 0,+1,-1,+2,-2 ..."""
-    cols = []
-    for i in range(n):
-        step = (i + 1) // 2
-        off = step if i % 2 == 1 else -step
-        cols.append((center + off) % width)
-    return cols
-
-
 @dataclass
 class Game:
     geo: Geometry
@@ -139,9 +129,10 @@ class Game:
         g = self.geo
         self.s = self.settings
         self.top = self.s.play_top
-        self.bottom = g.height - 1 if self.s.play_bottom is None else self.s.play_bottom
-        if self.bottom > g.height - 1:
-            raise ValueError(f"field.bottom ({self.bottom}) er udenfor displayet (sidste række er {g.height - 1})")
+        self.bottom = g.height - 2 if self.s.play_bottom is None else self.s.play_bottom
+        if self.bottom > g.height - 2:
+            raise ValueError(f"field.bottom ({self.bottom}) er udenfor spillerummet "
+                             f"(sidste spilrække er {g.height - 2}; række {g.height - 1} er score)")
         if self.bottom <= self.top or self.s.bat_rows >= self.bottom - self.top + 1:
             raise ValueError("spillerummet er for lille til batten")
         self.bat_cols = (0, g.width // 2)
@@ -190,19 +181,24 @@ class Game:
         self.serve(toward=self.rng.choice((0, 1)))
 
     # --- score ---
-    def score_sets(self) -> tuple[list[int], list[int]]:
-        w = self.geo.width
-        return (score_columns(self.score[0], self.bat_cols[0], w),
-                score_columns(self.score[1], self.bat_cols[1], w))
+    @property
+    def win_points(self) -> int:
+        """Point der skal til: en spillers to rækker mødes midt mellem batsene (bredde/4 = 15)."""
+        return (self.bat_cols[1] - self.bat_cols[0]) // 2
 
-    def counters_touch(self) -> bool:
-        a, b = self.score_sets()
+    def score_cells(self) -> list[tuple[int, int]]:
+        """(kolonne, spiller) for alle score-prikker (vises i både øverste og nederste række). Begge spilleres point vises ved begge bats:
+        ved en bats egen spiller vokser prikkerne mod højre fra batkolonnen, modstanderens mod venstre
+        fra kolonnen til venstre for batten. En spillers to rækker mødes midt i 'sin' halvdel."""
         w = self.geo.width
-        for x in a:
-            for y in b:
-                if abs(wrap_delta(x, y, w)) <= 1:
-                    return True
-        return False
+        cells = []
+        for site in (0, 1):
+            col = self.bat_cols[site]
+            for i in range(self.score[site]):
+                cells.append(((col + i) % w, site))
+            for i in range(self.score[1 - site]):
+                cells.append(((col - 1 - i) % w, 1 - site))
+        return cells
 
     # --- opdatering ---
     def update(self, dt: float, controls: tuple[int, int]) -> list[str]:
@@ -275,7 +271,7 @@ class Game:
     def _point_to(self, p: int):
         self.score[p] += 1
         self.last_scorer = p
-        if self.counters_touch():
+        if self.score[p] >= self.win_points:
             self.phase = "gameover"
             self.winner = p
             self.events.append("gameover")
