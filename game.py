@@ -5,17 +5,90 @@ i kolonne 0, spiller 2's bat i kolonne bredde/2. Række 0 er reserveret til scor
 """
 import math
 import random
-from dataclasses import dataclass, field
+import tomllib
+from dataclasses import dataclass, field, fields
+from pathlib import Path
 
-# --- Justerbare konstanter -------------------------------------------------
-BAT_ROWS = 36            # bat-højde i rækker
-BAT_SPEED_ROWS = 90.0    # bat-hastighed i rækker/sek
-BALL_ROWS = 8            # boldens højde i rækker (bredde er 1 kolonne)
-BALL_SPEED = 220.0       # start-hastighed i cm/sek
-BALL_SPEED_MAX = 480.0
-BALL_SPEEDUP = 1.04      # faktor pr. træf
+# --- Faste konstanter (indstillinger der kan justeres ligger i Settings) ----
 MAX_SERVE_ANGLE = math.radians(30)
 COUNTDOWN_SECONDS = 3.0
+
+# TOML-sektion -> {nøgle: Settings-felt}
+_CONFIG_KEYS = {
+    "bat": {"rows": "bat_rows", "speed": "bat_speed"},
+    "ball": {"speed": "ball_speed", "rows": "ball_rows", "speedup": "ball_speedup",
+             "max_speed": "ball_max_speed"},
+    "field": {"top": "play_top", "bottom": "play_bottom"},
+}
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Justerbare spilparametre. Læses typisk fra en TOML-fil (se configs/)."""
+    bat_rows: int = 48          # bat-højde i rækker
+    bat_speed: float = 200.0    # bat-fart i rækker/sek
+    ball_rows: int = 8          # boldens højde i rækker (bredde er 1 kolonne)
+    ball_speed: float = 220.0   # boldens startfart i cm/sek
+    ball_speedup: float = 1.02  # fartfaktor pr. træf (1.0 = ingen acceleration)
+    ball_max_speed: float = 360.0   # loft for boldens fart i cm/sek
+    play_top: int = 1           # første række i spillerummet (række 0 er score)
+    play_bottom: int | None = None   # sidste række; None = nederste række på displayet
+
+    def __post_init__(self):
+        for name in ("bat_rows", "ball_rows", "play_top"):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, int):
+                raise ValueError(f"{name} skal være et heltal, ikke {v!r}")
+        if self.play_bottom is not None and (isinstance(self.play_bottom, bool)
+                                             or not isinstance(self.play_bottom, int)):
+            raise ValueError(f"play_bottom skal være et heltal, ikke {self.play_bottom!r}")
+        for name in ("bat_speed", "ball_speed", "ball_speedup", "ball_max_speed"):
+            v = getattr(self, name)
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+                raise ValueError(f"{name} skal være et tal > 0, ikke {v!r}")
+        if self.ball_speedup < 1.0:
+            raise ValueError("ball.speedup skal være mindst 1.0 (1.0 = ingen acceleration)")
+        if self.ball_max_speed < self.ball_speed:
+            raise ValueError(f"ball.max_speed ({self.ball_max_speed}) må ikke være mindre end "
+                             f"ball.speed ({self.ball_speed})")
+        if self.bat_rows < 1 or self.ball_rows < 1:
+            raise ValueError("bat_rows og ball_rows skal være mindst 1")
+        if self.play_top < 1:
+            raise ValueError("field.top skal være mindst 1 (række 0 er reserveret til score)")
+        if self.play_bottom is not None:
+            if self.play_bottom <= self.play_top:
+                raise ValueError("field.bottom skal være større end field.top")
+            if self.bat_rows >= self.play_bottom - self.play_top + 1:
+                raise ValueError(f"bat.rows ({self.bat_rows}) skal være mindre end spillerummet "
+                                 f"({self.play_bottom - self.play_top + 1} rækker)")
+
+    @classmethod
+    def from_file(cls, path) -> "Settings":
+        """Læs TOML. Manglende nøgler = default; ukendte sektioner/nøgler afvises."""
+        path = Path(path)
+        try:
+            with path.open("rb") as f:
+                data = tomllib.load(f)
+        except tomllib.TOMLDecodeError as exc:
+            raise ValueError(f"{path}: ugyldig TOML: {exc}") from exc
+        kwargs = {}
+        for section, table in data.items():
+            if section not in _CONFIG_KEYS:
+                raise ValueError(f"{path}: ukendt sektion [{section}] (kendte: {', '.join(_CONFIG_KEYS)})")
+            if not isinstance(table, dict):
+                raise ValueError(f"{path}: '{section}' skal være en sektion [{section}]")
+            for key, value in table.items():
+                if key not in _CONFIG_KEYS[section]:
+                    raise ValueError(f"{path}: ukendt nøgle '{key}' i [{section}] "
+                                     f"(kendte: {', '.join(_CONFIG_KEYS[section])})")
+                kwargs[_CONFIG_KEYS[section][key]] = value
+        try:
+            return cls(**kwargs)
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from exc
+
+    def describe(self) -> str:
+        return ", ".join(f"{f.name}={getattr(self, f.name)}" for f in fields(self))
 
 
 @dataclass
@@ -59,10 +132,18 @@ def score_columns(n: int, center: int, width: int) -> list[int]:
 @dataclass
 class Game:
     geo: Geometry
+    settings: Settings = field(default_factory=Settings)
     rng: random.Random = field(default_factory=random.Random)
 
     def __post_init__(self):
         g = self.geo
+        self.s = self.settings
+        self.top = self.s.play_top
+        self.bottom = g.height - 1 if self.s.play_bottom is None else self.s.play_bottom
+        if self.bottom > g.height - 1:
+            raise ValueError(f"field.bottom ({self.bottom}) er udenfor displayet (sidste række er {g.height - 1})")
+        if self.bottom <= self.top or self.s.bat_rows >= self.bottom - self.top + 1:
+            raise ValueError("spillerummet er for lille til batten")
         self.bat_cols = (0, g.width // 2)
         self.bat_y = [self.field_mid(), self.field_mid()]   # midte i rækker
         self.score = [0, 0]
@@ -76,11 +157,11 @@ class Game:
 
     # --- hjælpere ---
     def field_mid(self) -> float:
-        return (1 + self.geo.height) / 2
+        return (self.top + self.bottom + 1) / 2
 
     def bat_limits(self) -> tuple[float, float]:
-        half = BAT_ROWS / 2
-        return 1 + half, self.geo.height - half
+        half = self.s.bat_rows / 2
+        return self.top + half, self.bottom + 1 - half
 
     def bat_center_cm(self, p: int) -> float:
         return self.bat_y[p] * self.geo.row_cm
@@ -93,7 +174,7 @@ class Game:
         if toward is None:
             toward = self.rng.choice((0, 1))
         direction = 1 if toward == 1 else -1   # bat 2 ligger i +x-retning fra serveringspunktet
-        self.speed = BALL_SPEED
+        self.speed = self.s.ball_speed
         self.vx = direction * self.speed * math.cos(angle)
         self.vy = self.speed * math.sin(angle)
 
@@ -129,7 +210,7 @@ class Game:
         self.events = []
         lo, hi = self.bat_limits()
         for p in (0, 1):
-            self.bat_y[p] = min(hi, max(lo, self.bat_y[p] + controls[p] * BAT_SPEED_ROWS * dt))
+            self.bat_y[p] = min(hi, max(lo, self.bat_y[p] + controls[p] * self.s.bat_speed * dt))
 
         if self.phase == "countdown":
             self.timer -= dt
@@ -153,9 +234,9 @@ class Game:
         x0, y0 = self.bx, self.by
         dx, dy = self.vx * dt, self.vy * dt
 
-        # Lodret: preller af i række 1 .. højde (række 0 er score)
-        half = BALL_ROWS / 2 * g.row_cm
-        ymin, ymax = 1 * g.row_cm + half, g.height * g.row_cm - half
+        # Lodret: preller af i spillerummets kanter
+        half = self.s.ball_rows / 2 * g.row_cm
+        ymin, ymax = self.top * g.row_cm + half, (self.bottom + 1) * g.row_cm - half
         y1 = y0 + dy
         if y1 < ymin:
             y1 = 2 * ymin - y1
@@ -173,11 +254,11 @@ class Game:
             if abs(d_old) < circ / 4 and (d_old < 0 <= d_new or d_old > 0 >= d_new):
                 t = d_old / (d_old - d_new)
                 y_cross = y0 + (y1 - y0) * t
-                bat_half = BAT_ROWS / 2 * g.row_cm + half
+                bat_half = self.s.bat_rows / 2 * g.row_cm + half
                 if abs(y_cross - self.bat_center_cm(p)) <= bat_half:
                     # Træf: indgangsvinkel = udgangsvinkel
                     self.vx = -self.vx
-                    self.speed = min(BALL_SPEED_MAX, self.speed * BALL_SPEEDUP)
+                    self.speed = min(self.s.ball_max_speed, self.speed * self.s.ball_speedup)
                     k = self.speed / math.hypot(self.vx, self.vy)
                     self.vx *= k
                     self.vy *= k

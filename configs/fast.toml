@@ -1,0 +1,4 @@
+# Kun hurtigere bat, den oprindelige batlængde.
+[bat]
+rows = 36
+speed = 200

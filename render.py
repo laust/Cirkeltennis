@@ -1,9 +1,10 @@
 """Tegner et spil-snapshot til en RGB24-frame (width*height*3 bytes)."""
-from game import Game, BAT_ROWS, BALL_ROWS
+from game import Game
 
 COLORS = ((0, 200, 255), (255, 40, 160))   # spiller 1 cyan, spiller 2 magenta
 BALL = (255, 255, 0)
 DIGIT = (255, 255, 255)
+EDGE = (35, 35, 35)      # kantlinjer når spillerummet er indsnævret
 
 # 3x5 font til nedtællingen
 FONT = {
@@ -41,6 +42,12 @@ def render(game: Game, frame_no: int) -> bytes:
     g = game.geo
     c = Canvas(g.width, g.height)
 
+    # kantlinjer for indsnævret spillerum (række 0 er score og røres ikke)
+    for edge in (game.top - 1, game.bottom + 1):
+        if 1 <= edge <= g.height - 1:
+            for x in range(g.width):
+                c.set(x, edge, EDGE)
+
     if game.phase == "countdown":
         digit = game.countdown_digit()
         top = int(game.field_mid() - 2.5 * DIGIT_CELL_ROWS)
@@ -61,12 +68,12 @@ def render(game: Game, frame_no: int) -> bytes:
         if game.phase == "waiting":            # puls = "tryk mellemrum"
             f = 0.35 + 0.65 * abs((frame_no % 40) - 20) / 20
             color = tuple(int(v * f) for v in color)
-        c.rect(game.bat_cols[p], game.bat_y[p] - BAT_ROWS / 2, 1, BAT_ROWS, color)
+        c.rect(game.bat_cols[p], game.bat_y[p] - game.s.bat_rows / 2, 1, game.s.bat_rows, color)
 
     # bold (skjult mens vi venter på start)
     if game.phase == "waiting":
         return bytes(c.buf)
     bx = int(game.bx / g.col_cm) % g.width
     by_row = game.by / g.row_cm
-    c.rect(bx, by_row - BALL_ROWS / 2, 1, BALL_ROWS, BALL)
+    c.rect(bx, by_row - game.s.ball_rows / 2, 1, game.s.ball_rows, BALL)
     return bytes(c.buf)

@@ -140,3 +140,107 @@ def test_start_ignored_during_play():
     g.score = [3, 2]
     g.start_game()
     assert g.phase == "play" and g.score == [3, 2]
+
+
+# --- Settings / config-filer ------------------------------------------------
+import pytest
+from game import Settings
+
+CONFIGS = Path(__file__).resolve().parent.parent / "configs"
+
+
+def write_cfg(tmp_path, text):
+    p = tmp_path / "c.toml"
+    p.write_text(text)
+    return p
+
+
+def test_settings_from_file_partial_uses_defaults(tmp_path):
+    s = Settings.from_file(write_cfg(tmp_path, "[bat]\nspeed = 123\n"))
+    assert s.bat_speed == 123 and s.bat_rows == Settings().bat_rows
+
+
+def test_settings_unknown_key_or_section_rejected(tmp_path):
+    with pytest.raises(ValueError, match="ukendt nøgle 'sped'"):
+        Settings.from_file(write_cfg(tmp_path, "[bat]\nsped = 1\n"))
+    with pytest.raises(ValueError, match="ukendt sektion"):
+        Settings.from_file(write_cfg(tmp_path, "[bats]\nrows = 1\n"))
+
+
+def test_settings_invalid_values_rejected(tmp_path):
+    with pytest.raises(ValueError, match="mindre end spillerummet"):
+        Settings.from_file(write_cfg(tmp_path, "[bat]\nrows = 100\n[field]\ntop = 20\nbottom = 100\n"))
+    with pytest.raises(ValueError):
+        Settings.from_file(write_cfg(tmp_path, "[field]\ntop = 0\n"))
+    with pytest.raises(ValueError):
+        Settings.from_file(write_cfg(tmp_path, '[bat]\nspeed = "fast"\n'))
+    with pytest.raises(ValueError, match="ugyldig TOML"):
+        Settings.from_file(write_cfg(tmp_path, "[bat\n"))
+
+
+def test_all_shipped_configs_are_valid():
+    files = sorted(CONFIGS.glob("*.toml"))
+    assert {f.name for f in files} >= {"default.toml", "fast.toml", "tight.toml"}
+    for f in files:
+        Game(Geometry(60, 144), Settings.from_file(f))      # kaster ved fejl
+    assert Settings.from_file(CONFIGS / "default.toml").bat_speed == Settings().bat_speed
+
+
+def test_game_rejects_field_outside_display():
+    with pytest.raises(ValueError, match="udenfor displayet"):
+        Game(Geometry(60, 144), Settings(play_bottom=200))
+
+
+def test_bat_clamped_to_narrowed_field():
+    g = Game(Geometry(60, 144), Settings(bat_rows=40, play_top=20, play_bottom=124))
+    for _ in range(400):
+        g.update(DT, (-1, 1))
+    assert g.bat_y[0] == 20 + 20 and g.bat_y[1] == 125 - 20
+
+
+def test_ball_bounces_inside_narrowed_field():
+    g = Game(Geometry(60, 144), Settings(play_top=30, play_bottom=110))
+    g.phase = "play"
+    place(g, 15, 60, vx=1.0, vy=-300.0)
+    lo = 30 * g.geo.row_cm
+    for _ in range(200):
+        g.update(DT, (0, 0))
+        assert g.by >= lo - 1e-9 and g.by <= 111 * g.geo.row_cm + 1e-9
+    assert g.field_mid() == (30 + 110 + 1) / 2
+
+
+def test_faster_bat_reaches_limit_sooner():
+    def ticks_to_limit(speed):
+        g = Game(Geometry(60, 144), Settings(bat_speed=speed))
+        n = 0
+        while g.bat_y[0] > g.bat_limits()[0]:
+            g.update(DT, (-1, 0))
+            n += 1
+        return n
+    assert ticks_to_limit(200) < ticks_to_limit(90) / 2 + 2
+
+
+def test_ball_speedup_and_cap_from_settings():
+    def speed_after_hits(settings, hits=20):
+        g = Game(Geometry(60, 144), settings)
+        g.phase = "play"
+        g.bat_y = [72.0, 72.0]
+        for _ in range(hits):
+            g.bx = g.geo.plane_x(g.bat_cols[1]) - 1.0        # lige før bat 2
+            g.by = 72 * g.geo.row_cm
+            g.vx, g.vy = abs(g.vx), 0.0
+            g.update(DT, (0, 0))
+        return g.speed
+    base = Settings().ball_speed
+    assert speed_after_hits(Settings(ball_speedup=1.0)) == base               # ingen acceleration
+    assert speed_after_hits(Settings(ball_speedup=1.1, ball_max_speed=300)) == 300   # loft
+    assert speed_after_hits(Settings(ball_speedup=1.1, ball_max_speed=900)) > 300
+
+
+def test_ball_speed_settings_validated(tmp_path):
+    with pytest.raises(ValueError, match="mindst 1.0"):
+        Settings(ball_speedup=0.9)
+    with pytest.raises(ValueError, match="max_speed"):
+        Settings(ball_speed=300, ball_max_speed=200)
+    s = Settings.from_file(write_cfg(tmp_path, "[ball]\nspeedup = 1.05\nmax_speed = 400\n"))
+    assert s.ball_speedup == 1.05 and s.ball_max_speed == 400

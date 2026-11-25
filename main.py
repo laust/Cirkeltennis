@@ -8,7 +8,7 @@ import os
 
 from websockets.sync.client import connect
 
-from game import Game, Geometry
+from game import Game, Geometry, Settings
 from render import render
 from spec import check_welcome, sync_spec
 
@@ -36,9 +36,16 @@ def main():
     ap.add_argument("--host", default=os.environ.get("DISPLAY_HOST", "localhost:8080"))
     ap.add_argument("--demo", action="store_true", help="bots styrer batsene (ingen tastatur)")
     ap.add_argument("--no-spec-sync", action="store_true")
+    ap.add_argument("--config", metavar="FILE", help="TOML med spilindstillinger, fx configs/tight.toml")
     ap.add_argument("--input", choices=("auto", "evdev", "kitty", "timeout"), default="auto",
                     help="tastatur-backend (default: auto = evdev på Linux, ellers kitty-protokol, ellers timeout)")
     args = ap.parse_args()
+
+    try:
+        settings = Settings.from_file(args.config) if args.config else Settings()
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Fejl i --config: {exc}")
+    print(f"Indstillinger ({args.config or 'defaults'}): {settings.describe()}")
 
     if not args.no_spec_sync:
         sync_spec(args.host)
@@ -61,7 +68,10 @@ def main():
             geo = Geometry.from_welcome(welcome)
             fps = welcome["display"]["fps"]
             ws.send(json.dumps({"type": "hello", "name": "Cylinder-Pong"}))
-            game = Game(geo)
+            try:
+                game = Game(geo, settings)
+            except ValueError as exc:
+                raise SystemExit(f"Fejl i indstillinger: {exc}")
             print(f"Forbundet: {geo.width}x{geo.height} @ {fps} fps. "
                   + ("Demo-tilstand." if args.demo else "P1: w/z, P2: i/m, mellemrum = start, q = afslut."))
 

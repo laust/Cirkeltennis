@@ -8,7 +8,7 @@ Cylinder-Pong: a two-player pong ("stangtennis") for the Orange Makers / Lysfest
 
 ## Commands
 
-- Run: `venv/bin/python main.py [--host HOST:PORT] [--demo] [--no-spec-sync] [--input auto|evdev|kitty|timeout]` (host defaults to `$DISPLAY_HOST` or `localhost:8080`; `--demo` uses bots and no keyboard; the game idles until space is pressed, controls w/z and i/m, q quits)
+- Run: `venv/bin/python main.py [--host HOST:PORT] [--demo] [--no-spec-sync] [--input auto|evdev|kitty|timeout] [--config FILE]` (host defaults to `$DISPLAY_HOST` or `localhost:8080`; `--demo` uses bots and no keyboard; the game idles until space is pressed, controls w/z and i/m, q quits)
 - Tests: `venv/bin/python -m pytest -q` (single: `venv/bin/python -m pytest tests/test_game.py::test_hit_reflects_with_same_angle`)
 - Install deps: `venv/bin/pip install -r requirements.txt`
 - Local simulator of the display: `../PixelArena-macos/run-simulator.sh`
@@ -21,6 +21,7 @@ The protocol spec is served at `http://<host>/` and cached in `spec.md`. `spec.p
 ## Architecture
 
 - `game.py` — pure logic, no I/O. Everything is simulated in **cm** (columns 10 cm, rows 0.694 cm apart) so speed is isotropic; x wraps modulo circumference. Bat 1 at column 0, bat 2 at column width/2. Ball collision is a swept test against each bat's x-plane (`_move_ball`): hit = flip `vx`, miss = opponent scores and the ball keeps travelling round to the other bat. Row 0 is reserved for score. Phases: `waiting` → (space → `start_game()`) `countdown` → `play` → `gameover`; waiting and gameover stay until a player presses space (no auto-restart). Game ends when the two score-dot rows touch (`counters_touch`).
+- Tuning lives in `Settings` (`game.py`), loaded from a TOML file via `--config` (templates in `configs/`: `default`, `fast`, `tight`; sections `[bat] rows, speed`, `[ball] rows, speed, speedup, max_speed`, `[field] top, bottom`; unknown keys are rejected; needs Python 3.11+ for `tomllib`). Bat speed is in rows/s, ball speed/max_speed in cm/s, ball speedup = factor per hit; the play field is rows `top..bottom` (row 0 is score) and `render.py` draws dim edge lines when it is narrowed.
 - `render.py` — draws a `Game` to a 25920-byte RGB frame (score dots in row 0, bats, ball, 3x5 countdown digits drawn at both bats).
 - `keys.py` — local keyboard input, NOT the server's `input` messages. Stdlib only; must run headless on a Raspberry Pi, so no GUI/pynput/pygame. P1: w up / z down; P2: i up / m down; space starts a game (`start_pressed`); q quits. Three backends chosen by `open_keys` (`--input auto|evdev|kitty|timeout`): `EvdevKeys` (Linux `/dev/input/event*`, real press/release, needs group `input`), `KittyKeys` (terminal kitty keyboard protocol, real press/release, e.g. iTerm2), `TimeoutKeys` (plain-terminal fallback: no key-release exists, so a key counts as held briefly after each press/repeat; jerky and only the last-pressed key auto-repeats). Backend parsing is unit-tested via `feed()`; detection against a real terminal/device is only verifiable by hand.
 - `main.py` — tick-driven loop: on each server `tick`, update the game, send one frame; sends `tone` messages for events.

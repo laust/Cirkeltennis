@@ -1,0 +1,14 @@
+# Standardindstillinger (samme som uden --config).
+[bat]
+rows = 48        # bat-højde i rækker (en række er 0,69 cm)
+speed = 200      # bat-fart i rækker/sek
+
+[ball]
+rows = 8         # boldens højde i rækker
+speed = 220      # startfart i cm/sek
+speedup = 1.02   # fartfaktor pr. træf (1.0 = ingen acceleration, 1.04 = 4 % hurtigere pr. træf)
+max_speed = 360  # loft for boldens fart i cm/sek
+
+[field]
+top = 1          # første række i spillerummet (række 0 er score)
+bottom = 143     # sidste række (displayets nederste række)

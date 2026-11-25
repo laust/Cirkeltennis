@@ -1,0 +1,8 @@
+# Alle tre: hurtigere + længere bat og et mindre lodret spillerum.
+[bat]
+rows = 48
+speed = 200
+
+[field]
+top = 20
+bottom = 124
