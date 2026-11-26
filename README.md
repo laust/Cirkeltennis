@@ -85,7 +85,7 @@ The game reads the keyboard locally, not through the display server. It needs no
 
 ## Sound
 
-Sound effects are played by the display server: the game sends it short `tone` messages (for example a Pong bleep when a bat hits the ball). If the server has audio turned off, as the macOS simulator does, nothing is played, and the game says so at startup.
+Sound effects are played by the display server: the game sends it short `tone` messages (for example a Pong bleep when a bat hits the ball). If the server has audio turned off, nothing is played, and the game says so at startup.
 
 ## Display spec
 
