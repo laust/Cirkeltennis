@@ -1,4 +1,4 @@
-# Cylinder-Pong
+# Cirkeltennis
 
 Two-player pong for the Orange Makers / Lysfest 2027 LED cylinder display (60 x 144 pixels, wrapping around a circle). The players stand back to back. The ball travels around the cylinder.
 

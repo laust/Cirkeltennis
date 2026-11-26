@@ -1,4 +1,4 @@
-"""Cylinder-Pong: stangtennis for to spillere, ryg mod ryg, på LED-cylinderen.
+"""Cirkeltennis: stangtennis for to spillere, ryg mod ryg, på LED-cylinderen.
 
 Kør:  venv/bin/python main.py [--host HOST:PORT] [--demo]
 """
@@ -67,7 +67,7 @@ def main():
             check_welcome(welcome)
             geo = Geometry.from_welcome(welcome)
             fps = welcome["display"]["fps"]
-            ws.send(json.dumps({"type": "hello", "name": "Cylinder-Pong"}))
+            ws.send(json.dumps({"type": "hello", "name": "Cirkeltennis"}))
             try:
                 game = Game(geo, settings)
             except ValueError as exc:

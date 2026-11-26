@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Cylinder-Pong: a two-player pong ("stangtennis") for the Orange Makers / Lysfest 2027 LED cylinder display (60x144 px, x wraps around, 40 fps). The display server is hosted on another machine; the game runs locally and talks to it over WebSocket. Not a git repository.
+Cirkeltennis: a two-player pong ("stangtennis") for the Orange Makers / Lysfest 2027 LED cylinder display (60x144 px, x wraps around, 40 fps). The display server is hosted on another machine; the game runs locally and talks to it over WebSocket.
 
 ## Commands
 
