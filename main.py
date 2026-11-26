@@ -13,7 +13,7 @@ from render import render
 from spec import check_welcome, sync_spec
 
 TONES = {
-    "hit": {"wave": "square", "freq": 660, "ms": 40, "volume": 0.4},
+    "hit": {"wave": "square", "freq": 459, "ms": 96, "volume": 0.6},   # klassisk Pong-bip
     "miss": {"wave": "saw", "freq": 400, "to_freq": 120, "ms": 250, "volume": 0.5},
     "tick": {"wave": "square", "freq": 440, "ms": 80, "volume": 0.4},
     "go": {"wave": "square", "freq": 880, "ms": 200, "volume": 0.5},
@@ -74,6 +74,9 @@ def main():
                 raise SystemExit(f"Fejl i indstillinger: {exc}")
             print(f"Forbundet: {geo.width}x{geo.height} @ {fps} fps. "
                   + ("Demo-tilstand." if args.demo else "P1: w/z, P2: i/m, mellemrum = start, q = afslut."))
+            audio_on = welcome.get("audio", {}).get("enabled", False)
+            print("Lyd: sendes til display-serveren." if audio_on
+                  else "Lyd: display-serveren har lyd slået fra - ingen lyd afspilles.")
 
             for raw in ws:
                 msg = json.loads(raw)
@@ -96,7 +99,7 @@ def main():
                     game.start_game()          # demo spiller selv videre
                 controls = bot_controls(game) if args.demo else keys.controls()
                 for ev in game.update(1.0 / fps, controls):
-                    if ev in TONES:
+                    if audio_on and ev in TONES:
                         ws.send(json.dumps({"type": "tone", **TONES[ev]}))
                 ws.send(render(game, msg["frame"]))
     except KeyboardInterrupt:
