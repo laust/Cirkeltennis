@@ -1,6 +1,6 @@
 # Cirkeltennis
 
-Two-player pong for the Orange Makers / Lysfest 2027 LED cylinder display (60 x 144 pixels, wrapping around a circle). The players stand back to back. The ball travels around the cylinder.
+Two-player stangtennis for the Orange Makers / Pixel Arena LED cylinder display (60 x 144 pixels, wrapping around a circle). The players stand back to back. The ball travels around the cylinder.
 
 ## Run it
 
@@ -28,6 +28,8 @@ Two-player pong for the Orange Makers / Lysfest 2027 LED cylinder display (60 x 
 | Bat down | `z` | `m` |
 
 `space` starts a game. `q` quits.
+
+**Important:** the terminal window that `main.py` was started in must be in focus, or the game won't receive any key presses. Click on it before you play. (This is not needed with the evdev backend on Linux, which reads the keyboard directly.)
 
 Hold a key to move the bat. This works smoothly in iTerm2, kitty and WezTerm, and on Linux (including a Raspberry Pi). In other terminals the bats move in steps. See [Keyboard input](#keyboard-input).
 
@@ -78,8 +80,8 @@ Missing keys use the defaults. Unknown keys are rejected at startup. Templates a
 The game reads the keyboard locally, not through the display server. It needs no GUI or extra permissions, so it runs headless on a Raspberry Pi. The backend is chosen automatically and printed at startup:
 
 - **evdev** (Linux): reads `/dev/input/event*`. The user must be in the `input` group (`sudo usermod -aG input $USER`, then log in again).
-- **kitty** (terminal): for terminals with the kitty keyboard protocol, such as iTerm2, kitty and WezTerm.
-- **timeout** (fallback): works in any terminal, but terminals never report key release, so bats move in steps and only the last pressed key auto-repeats.
+- **kitty** (terminal): for terminals with the kitty keyboard protocol, such as iTerm2, kitty and WezTerm. The terminal window must be in focus.
+- **timeout** (fallback): works in any terminal, but terminals never report key release, so bats move in steps and only the last pressed key auto-repeats. The terminal window must be in focus.
 
 ## Display spec
 
