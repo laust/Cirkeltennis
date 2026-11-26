@@ -14,10 +14,10 @@ size, frame rate, URLs) are filled in by the running server.
 
 ### Physical shape
 
-- The display is the outside of a **cylinder**: the 60 columns stand in a circle 600 cm around (191 cm across), 100 cm tall.
+- The display is the outside of a **cylinder**: the 60 columns stand in a circle 942 cm around (300 cm across), 100 cm tall.
 - **x wraps around**: column 59 is next to column 0. Anything moving off one side continues on the other, and distances in x are measured the short way around. There is no left or right edge.
 - x increases from left to right for someone standing outside the circle. Column x is at angle 360 * (x + 0.5) / 60 degrees around the circle. Nobody sees the whole display at once: from outside, less than half of it faces you.
-- **Pixels are not square.** Columns are 10.0 cm apart, rows 0.69 cm apart: a pixel is 14 times as far from its left and right neighbours as from the ones above and below. To draw something round, or move at the same speed in every direction, work in centimetres and convert: x = cm_across / 10.000, y = cm_down / 0.6944.
+- **Pixels are not square.** Columns are 15.7 cm apart, rows 0.69 cm apart: a pixel is 23 times as far from its left and right neighbours as from the ones above and below. To draw something round, or move at the same speed in every direction, work in centimetres and convert: x = cm_across / 15.700, y = cm_down / 0.6944.
 - Each column is a vertical pipe 5 cm wide, lit from inside; between the pipes it is dark. A single lit pixel shows as a short glowing band across its pipe.
 - These values are also in the `physical` field of the `welcome` message.
 
@@ -67,7 +67,7 @@ is black.
     {"type": "welcome", "protocol": 1,
      "display": {"width": 60, "height": 144, "fps": 40, "pixel_format": "rgb24",
                  "frame_bytes": 25920, "brightness": 1.0, "gamma": 1.0,
-                 "physical": {"column_pitch_cm":10.0,"diameter_cm":190.986,"height_cm":100.0,"pipe_cm":5.0,"row_pitch_cm":0.694,"shape":"cylinder","width_cm":600.0,"wraps_x":true}},
+                 "physical": {"column_pitch_cm":15.7,"diameter_cm":299.848,"height_cm":100.0,"pipe_cm":5.0,"row_pitch_cm":0.694,"shape":"cylinder","width_cm":942.0,"wraps_x":true}},
      "audio": {"enabled": true, "sample_rate": 22050, "max_clip_seconds": 30,
                "waves": ["sine", "square", "triangle", "saw", "noise"]},
      "input": {"enabled": true, "players": 2,
@@ -158,7 +158,7 @@ game when `id` is left out:
     {"type": "sound_stop"}
 
 A game's sounds stop when it disconnects or is replaced.
-Audio on this server is disabled on this server (sound messages are accepted but nothing plays).
+Audio on this server is enabled.
 
 ## Other sources: DDP (WLED, xLights)
 
