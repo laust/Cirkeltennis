@@ -83,6 +83,10 @@ The game reads the keyboard locally, not through the display server. It needs no
 - **kitty** (terminal): for terminals with the kitty keyboard protocol, such as iTerm2, kitty and WezTerm. The terminal window must be in focus.
 - **timeout** (fallback): works in any terminal, but terminals never report key release, so bats move in steps and only the last pressed key auto-repeats. The terminal window must be in focus.
 
+## Sound
+
+Sound effects are played by the display server: the game sends it short `tone` messages (for example a Pong bleep when a bat hits the ball). If the server has audio turned off, as the macOS simulator does, nothing is played, and the game says so at startup.
+
 ## Display spec
 
 The protocol spec is served by the display server at `http://<host>/`. A local copy is kept in `spec.md` and refreshed at every start. The game warns if it changed, and falls back to the local copy if the server can't be reached.
